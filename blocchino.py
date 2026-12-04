@@ -1,8 +1,25 @@
 import os
+import sys
 import tempfile
-import tkinter as tk
-from tkinter import filedialog, messagebox
 import webbrowser
+
+from PySide6.QtCore import QDateTime, QRegularExpression, Qt, QTimer
+from PySide6.QtGui import QAction, QFont, QKeySequence, QTextCharFormat, QTextCursor
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QDialog,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+     QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 # ============================================================
 # --- LOGICA PERCORSO (Iniziale Blindata OneDrive) ---
@@ -11,54 +28,12 @@ import webbrowser
 
 def ottieni_percorso_iniziale():
     p = "/mnt/c/Users/aless/OneDrive/Desktop/IFV/Documenti"
-
     if os.path.exists(p):
         return p
-
     home = os.path.expanduser("~")
     doc_linux = os.path.join(home, "Documents")
-
     os.makedirs(doc_linux, exist_ok=True)
-
     return doc_linux
-
-
-# ============================================================
-# --- CONFIGURAZIONE ---
-# ============================================================
-
-font_size = [12]
-
-cartella_safe = [ottieni_percorso_iniziale()]
-
-file_corrente = [os.path.join(cartella_safe[0], "Blocchino_AutoSave.txt")]
-
-
-# ============================================================
-# --- LOGICA AUTO-SAVE ---
-# ============================================================
-
-
-def auto_save_sentinel():
-    if auto_save_attivo.get() and file_corrente[0]:
-        try:
-            contenuto = text_area.get(1.0, tk.END)
-
-            with open(file_corrente[0], "w", encoding="utf-8") as f:
-                f.write(contenuto)
-
-            aggiorna_stato("✅ Backup automatico eseguito")
-
-        except Exception as e:
-            aggiorna_stato("❌ Errore Auto-Save")
-
-    # Riesegue ogni 30 secondi
-    finestra.after(30000, auto_save_sentinel)
-
-
-def aggiorna_stato(messaggio):
-    label_stato.config(text=messaggio)
-    finestra.after(5000, lambda: label_stato.config(text="Pronto"))
 
 
 # ============================================================
@@ -66,49 +41,49 @@ def aggiorna_stato(messaggio):
 # ============================================================
 
 
-def apri_impostazioni():
-    win_settings = tk.Toplevel(finestra)
+class ImpostazioniDialog(QDialog):
 
-    win_settings.title("Impostazioni")
-    win_settings.geometry("400x250")
-    win_settings.resizable(False, False)
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Impostazioni")
+        self.setFixedSize(400, 250)
+        self.setModal(True)
 
-    tk.Label(
-        win_settings,
-        text="Configurazione Blocchino",
-        font=("Arial", 12, "bold"),
-    ).pack(pady=10)
+        layout = QVBoxLayout()
 
-    lbl_percorso = tk.Label(
-        win_settings,
-        text=f"Attuale: {cartella_safe[0]}",
-        wraplength=350,
-        fg="blue",
-    )
+        titolo = QLabel("Configurazione Blocchino")
+        titolo.setFont(QFont("Arial", 12, QFont.Bold))
+        titolo.setAlignment(Qt.AlignCenter)
+        layout.addWidget(titolo)
 
-    lbl_percorso.pack(pady=5)
+        self.lbl_percorso = QLabel(
+            f"Attuale: {parent.cartella_safe[0]}", self
+        )
+        self.lbl_percorso.setWordWrap(True)
+        self.lbl_percorso.setStyleSheet("color: blue;")
+        layout.addWidget(self.lbl_percorso)
 
-    def cambia_percorso():
-        nuova_cartella = filedialog.askdirectory()
+        btn_cambia = QPushButton("Cambia Cartella", self)
+        btn_cambia.clicked.connect(lambda: self.cambia_percorso(parent))
+        layout.addWidget(btn_cambia)
 
+        btn_chiudi = QPushButton("Chiudi", self)
+        btn_chiudi.clicked.connect(self.accept)
+        layout.addWidget(btn_chiudi)
+
+        self.setLayout(layout)
+
+    def cambia_percorso(self, parent):
+        nuova_cartella = QFileDialog.getExistingDirectory(
+            self, "Seleziona cartella"
+        )
         if nuova_cartella:
-            cartella_safe[0] = nuova_cartella
-
-            file_corrente[0] = os.path.join(
-                cartella_safe[0], "Blocchino_AutoSave.txt"
+            parent.cartella_safe[0] = nuova_cartella
+            parent.file_corrente[0] = os.path.join(
+                parent.cartella_safe[0], "Blocchino_AutoSave.txt"
             )
-
-            lbl_percorso.config(text=f"Attuale: {cartella_safe[0]}")
-
-            aggiorna_stato("📍 Percorso aggiornato!")
-
-    tk.Button(
-        win_settings, text="Cambia Cartella", command=cambia_percorso
-    ).pack(pady=5)
-
-    tk.Button(
-        win_settings, text="Chiudi", command=win_settings.destroy
-    ).pack(pady=10)
+            self.lbl_percorso.setText(f"Attuale: {parent.cartella_safe[0]}")
+            parent.aggiorna_stato("📍 Percorso aggiornato!")
 
 
 # ============================================================
@@ -116,609 +91,624 @@ def apri_impostazioni():
 # ============================================================
 
 
-def apri_trova_sostituisci(event=None):
-    win_find = tk.Toplevel(finestra)
+class TrovaSostituisciDialog(QDialog):
 
-    win_find.title("Trova e Sostituisci")
-    win_find.geometry("420x180")
-    win_find.resizable(False, False)
+    def __init__(self, editor_parent):
+        super().__init__(editor_parent)
+        self.text_area = editor_parent.text_area
+        self.parent_window = editor_parent
 
-    win_find.transient(finestra)
+        self.setWindowTitle("Trova e Sostituisci")
+        self.setFixedSize(420, 180)
 
-    tk.Label(win_find, text="Trova:").grid(
-        row=0, column=0, padx=10, pady=10, sticky="w"
-    )
+        layout = QVBoxLayout()
+        grid = QVBoxLayout()
 
-    entry_trova = tk.Entry(win_find, width=30)
-    entry_trova.grid(row=0, column=1, padx=10, pady=10)
-    entry_trova.focus_set()
+        # Layout orizzontale per Trova
+        row1 = QHBoxLayout()
+        row1.addWidget(QLabel("Trova:"))
+        self.entry_trova = QLineEdit()
+        row1.addWidget(self.entry_trova)
+        grid.addLayout(row1)
 
-    tk.Label(win_find, text="Sostituisci con:").grid(
-        row=1, column=0, padx=10, pady=10, sticky="w"
-    )
+        # Layout orizzontale per Sostituisci
+        row2 = QHBoxLayout()
+        row2.addWidget(QLabel("Sostituisci con:"))
+        self.entry_sostituisci = QLineEdit()
+        row2.addWidget(self.entry_sostituisci)
+        grid.addLayout(row2)
 
-    entry_sostituisci = tk.Entry(win_find, width=30)
-    entry_sostituisci.grid(row=1, column=1, padx=10, pady=10)
+        layout.addLayout(grid)
 
-    def pulisci_e_chiudi():
-        text_area.tag_remove("match", "1.0", tk.END)
-        win_find.destroy()
+        # Pulsanti
+        frame_btn = QHBoxLayout()
+        btn_trova = QPushButton("Trova")
+        btn_trova.clicked.connect(self.esegui_trova)
+        btn_sostituisci = QPushButton("Sostituisci")
+        btn_sostituisci.clicked.connect(self.esegui_sostituisci)
+        btn_sostituisci_tutto = QPushButton("Sostituisci Tutto")
+        btn_sostituisci_tutto.clicked.connect(self.esegui_sostituisci_tutto)
 
-    win_find.protocol("WM_DELETE_WINDOW", pulisci_e_chiudi)
+        frame_btn.addWidget(btn_trova)
+        frame_btn.addWidget(btn_sostituisci)
+        frame_btn.addWidget(btn_sostituisci_tutto)
+        layout.addLayout(frame_btn)
 
-    def esegui_trova():
-        text_area.tag_remove("match", "1.0", tk.END)
-        parola = entry_trova.get()
+        self.setLayout(layout)
+        self.entry_trova.setFocus()
 
+    def esegui_trova(self):
+        parola = self.entry_trova.text()
         if not parola:
-            aggiorna_stato("⚠️ Inserisci una parola da cercare!")
+            self.parent_window.aggiorna_stato(
+                "⚠️ Inserisci una parola da cercare!"
+            )
             return
 
-        inizio = "1.0"
+        extraSelections = []
+        document = self.text_area.document()
+        cursor = QTextCursor(document)
+        cursor.beginEditBlock()
+
+        highlight_format = QTextCharFormat()
+        highlight_format.setBackground(Qt.yellow)
+        highlight_format.setForeground(Qt.black)
+
         contatore = 0
-
-        while True:
-            inizio = text_area.search(parola, inizio, stopindex=tk.END)
-            if not inizio:
-                break
-
-            fine = f"{inizio}+{len(parola)}c"
-            text_area.tag_add("match", inizio, fine)
-
-            if contatore == 0:
-                text_area.see(inizio)
-
-            inizio = fine
+        search_cursor = self.text_area.document().find(parola, 0)
+        while not search_cursor.isNull():
+            extra = QTextEdit.ExtraSelection()
+            extra.cursor = search_cursor
+            extra.format = highlight_format
+            extraSelections.append(extra)
             contatore += 1
+            search_cursor = self.text_area.document().find(
+                parola, search_cursor
+            )
 
-        text_area.tag_config(
-            "match", background="yellow", foreground="black"
+        self.text_area.setExtraSelections(extraSelections)
+        self.parent_window.aggiorna_stato(
+            f"🔍 Trovati {contatore} riscontri per '{parola}'"
         )
-        aggiorna_stato(f"🔍 Trovati {contatore} riscontri per '{parola}'")
 
-    def esegui_sostituisci():
-        parola = entry_trova.get()
-        nuova_parola = entry_sostituisci.get()
-
+    def esegui_sostituisci(self):
+        parola = self.entry_trova.text()
+        nuova_parola = self.entry_sostituisci.text()
         if not parola:
             return
 
-        inizio = text_area.search(parola, "1.0", stopindex=tk.END)
-
-        if inizio:
-            fine = f"{inizio}+{len(parola)}c"
-            text_area.delete(inizio, fine)
-            text_area.insert(inizio, nuova_parola)
-            esegui_trova()
-            aggiorna_conteggio()
-            aggiorna_stato("✅ Sostituzione eseguita")
+        cursor = self.text_area.textCursor()
+        if cursor.hasSelection() and cursor.selectedText() == parola:
+            cursor.insertText(nuova_parola)
+            self.parent_window.aggiorna_conteggio()
+            self.parent_window.aggiorna_stato("✅ Sostituzione eseguita")
+            self.esegui_trova()
         else:
-            aggiorna_stato("⚠️ Nessun match trovato da sostituire!")
+            # Trova la prima occorrenza e selezionala
+            search_cursor = self.text_area.document().find(parola, 0)
+            if not search_cursor.isNull():
+                self.text_area.setTextCursor(search_cursor)
+                self.esegui_sostituisci()
+            else:
+                self.parent_window.aggiorna_stato(
+                    "⚠️ Nessun match trovato da sostituire!"
+                )
 
-    def esegui_sostituisci_tutto():
-        parola = entry_trova.get()
-        nuova_parola = entry_sostituisci.get()
-
+    def esegui_sostituisci_tutto(self):
+        parola = self.entry_trova.text()
+        nuova_parola = self.entry_sostituisci.text()
         if not parola:
             return
 
-        contenuto = text_area.get(1.0, "end-1c")
+        contenuto = self.text_area.toPlainText()
         contatore = contenuto.count(parola)
 
         if contatore > 0:
             nuovo_contenuto = contenuto.replace(parola, nuova_parola)
-            text_area.delete(1.0, tk.END)
-            text_area.insert(1.0, nuovo_contenuto)
-            aggiorna_conteggio()
-            aggiorna_stato(f"⚡ Sostituite {contatore} occorrenze!")
-            text_area.tag_remove("match", "1.0", tk.END)
-        else:
-            aggiorna_stato("⚠️ Parola non trovata!")
-
-    frame_btn = tk.Frame(win_find)
-    frame_btn.grid(row=2, column=0, columnspan=2, pady=15)
-
-    tk.Button(
-        frame_btn, text="Trova", command=esegui_trova, width=10
-    ).pack(side=tk.LEFT, padx=5)
-    tk.Button(
-        frame_btn,
-        text="Sostituisci",
-        command=esegui_sostituisci,
-        width=10,
-    ).pack(side=tk.LEFT, padx=5)
-    tk.Button(
-        frame_btn,
-        text="Sostituisci Tutto",
-        command=esegui_sostituisci_tutto,
-        width=13,
-    ).pack(side=tk.LEFT, padx=5)
-
-
-# ============================================================
-# --- FUNZIONI FILE ---
-# ============================================================
-
-
-def nuovo_file(event=None):
-    if text_area.get(1.0, "end-1c").strip():
-        risposta = messagebox.askyesnocancel(
-            "Nuovo File", "Vuoi salvare prima?"
-        )
-        if risposta is True:
-            salva_file()
-        elif risposta is None:
-            return "break"
-
-    text_area.delete(1.0, tk.END)
-    file_corrente[0] = os.path.join(
-        cartella_safe[0], "Blocchino_AutoSave.txt"
-    )
-    aggiorna_conteggio()
-    aggiorna_stato("Nuovo documento creato")
-    return "break"
-
-
-def apri_file(event=None):
-    path = filedialog.askopenfilename(
-        title="Apri file",
-        filetypes=[
-            ("Tutti i file supportati", "*.txt *.html *.htm *.md"),
-            ("File di testo", "*.txt"),
-            ("File Markdown", "*.md"),
-            ("File HTML", "*.html *.htm"),
-            ("Tutti i file", "*.*"),
-        ],
-    )
-
-    if path:
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                contenuto = f.read()
-
-            text_area.delete(1.0, tk.END)
-            text_area.insert(tk.END, contenuto)
-            file_corrente[0] = path
-            aggiorna_conteggio()
-
-            estensione = os.path.splitext(path)[1].lower()
-            if estensione in [".html", ".htm"]:
-                aggiorna_stato(f"🌐 HTML aperto: {os.path.basename(path)}")
-            elif estensione == ".md":
-                aggiorna_stato(
-                    f"📝 Markdown aperto: {os.path.basename(path)}"
-                )
-            else:
-                aggiorna_stato(f"Aperto: {os.path.basename(path)}")
-
-        except Exception as e:
-            messagebox.showerror(
-                "Errore apertura", f"Impossibile aprire il file:\n\n{e}"
+            self.text_area.setPlainText(nuovo_contenuto)
+            self.parent_window.aggiorna_conteggio()
+            self.parent_window.aggiorna_stato(
+                f"⚡ Sostituite {contatore} occorrenze!"
             )
+            self.text_area.setExtraSelections([])
+        else:
+            self.parent_window.aggiorna_stato("⚠️ Parola non trovata!")
 
-    return "break"
+    def closeEvent(self, event):
+        self.text_area.setExtraSelections([])
+        super().closeEvent(event)
 
 
-def salva_file(event=None):
-    if (
-        "Blocchino_AutoSave.txt" in file_corrente[0]
-        or not file_corrente[0]
-    ):
-        path = filedialog.asksaveasfilename(
-            title="Salva file",
-            defaultextension=".txt",
-            filetypes=[
-                ("File di testo", "*.txt"),
-                ("File Markdown", "*.md"),
-                ("File HTML", "*.html"),
-                ("Tutti i file", "*.*"),
-            ],
+# ============================================================
+# --- FINESTRA PRINCIPALE (Blocchino) ---
+# ============================================================
+
+
+class Blocchino(QMainWindow):
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Blocchino")
+        self.resize(700, 600)
+
+        self.font_size = 12
+        self.cartella_safe = [ottieni_percorso_iniziale()]
+        self.file_corrente = [
+            os.path.join(self.cartella_safe[0], "Blocchino_AutoSave.txt")
+        ]
+
+        # Area di testo principale
+        self.text_area = QTextEdit(self)
+        self.text_area.setFont(QFont("Arial", self.font_size))
+        self.setCentralWidget(self.text_area)
+
+        # Barra di stato
+        self.status_bar = self.statusBar()
+        self.label_stato = QLabel("Pronto")
+        self.label_caratteri = QLabel("Caratteri: 0")
+        self.status_bar.addWidget(self.label_stato, 1)
+        self.status_bar.addPermanentWidget(self.label_caratteri)
+
+        # Salvataggio automatico (Timer QTimer)
+        self.auto_save_attivo = False
+        self.timer_autosave = QTimer(self)
+        self.timer_autosave.setInterval(30000)  # 30 secondi
+        self.timer_autosave.timeout.connect(self.auto_save_sentinel)
+        self.timer_autosave.start()
+
+        self.crea_menu()
+        self.text_area.textChanged.connect(self.aggiorna_conteggio)
+
+    def aggiorna_stato(self, messaggio):
+        self.label_stato.setText(messaggio)
+        QTimer.singleShot(
+            5000, lambda: self.label_stato.setText("Pronto")
         )
 
+    def aggiorna_conteggio(self):
+        contenuto = self.text_area.toPlainText()
+        self.label_caratteri.setText(f"Caratteri: {len(contenuto)}")
+
+    def auto_save_sentinel(self):
+        if self.auto_save_attivo and self.file_corrente[0]:
+            try:
+                contenuto = self.text_area.toPlainText()
+                with open(self.file_corrente[0], "w", encoding="utf-8") as f:
+                    f.write(contenuto)
+                self.aggiorna_stato("✅ Backup automatico eseguito")
+            except Exception:
+                self.aggiorna_stato("❌ Errore Auto-Save")
+
+    # ========================================================
+    # --- FUNZIONI FILE ---
+    # ========================================================
+
+    def nuovo_file(self):
+        if self.text_area.toPlainText().strip():
+            risposta = QMessageBox.question(
+                self,
+                "Nuovo File",
+                "Vuoi salvare prima?",
+                QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
+            )
+            if risposta == QMessageBox.Yes:
+                self.salva_file()
+            elif risposta == QMessageBox.Cancel:
+                return
+
+        self.text_area.clear()
+        self.file_corrente[0] = os.path.join(
+            self.cartella_safe[0], "Blocchino_AutoSave.txt"
+        )
+        self.aggiorna_conteggio()
+        self.aggiorna_stato("Nuovo documento creato")
+
+    def apri_file(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Apri file",
+            "",
+            "Tutti i file supportati (*.txt *.html *.htm *.md);;File di testo (*.txt);;File Markdown (*.md);;File HTML (*.html *.htm);;Tutti i file (*.*)",
+        )
         if path:
-            file_corrente[0] = path
-        else:
-            return "break"
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    contenuto = f.read()
+                self.text_area.setPlainText(contenuto)
+                self.file_corrente[0] = path
+                self.aggiorna_conteggio()
 
-    try:
-        with open(file_corrente[0], "w", encoding="utf-8") as f:
-            f.write(text_area.get(1.0, tk.END))
+                estensione = os.path.splitext(path)[1].lower()
+                if estensione in [".html", ".htm"]:
+                    self.aggiorna_stato(
+                        f"🌐 HTML aperto: {os.path.basename(path)}"
+                    )
+                elif estensione == ".md":
+                    self.aggiorna_stato(
+                        f"📝 Markdown aperto: {os.path.basename(path)}"
+                    )
+                else:
+                    self.aggiorna_stato(f"Aperto: {os.path.basename(path)}")
+            except Exception as e:
+                QMessageBox.critical(
+                    self,
+                    "Errore apertura",
+                    f"Impossibile aprire il file:\n\n{e}",
+                )
 
-        estensione = os.path.splitext(file_corrente[0])[1].lower()
-        if estensione in [".html", ".htm"]:
-            aggiorna_stato("🌐 HTML salvato correttamente")
-        elif estensione == ".md":
-            aggiorna_stato("📝 Markdown salvato correttamente")
-        else:
-            aggiorna_stato("💾 Salvataggio completato")
-
-    except Exception as e:
-        messagebox.showerror(
-            "Errore salvataggio", f"Impossibile salvare il file:\n\n{e}"
-        )
-
-    return "break"
-
-
-# ============================================================
-# --- APERTURA HTML NEL BROWSER ---
-# ============================================================
-
-
-def apri_html_nel_browser():
-    contenuto = text_area.get(1.0, "end-1c")
-
-    if not contenuto.strip():
-        aggiorna_stato("⚠️ Il documento è vuoto!")
-        return
-
-    try:
-        estensione = os.path.splitext(file_corrente[0])[1].lower()
-
-        if estensione in [".html", ".htm"]:
-            with open(file_corrente[0], "w", encoding="utf-8") as f:
-                f.write(contenuto)
-
-            webbrowser.open("file://" + os.path.abspath(file_corrente[0]))
-            aggiorna_stato("🌐 HTML aperto nel browser")
-        else:
-            file_temp = tempfile.NamedTemporaryFile(
-                mode="w", suffix=".html", delete=False, encoding="utf-8"
+    def salva_file(self):
+        if (
+            "Blocchino_AutoSave.txt" in self.file_corrente[0]
+            or not self.file_corrente[0]
+        ):
+            path, _ = QFileDialog.getSaveFileName(
+                self,
+                "Salva file",
+                "",
+                "File di testo (*.txt);;File Markdown (*.md);;File HTML (*.html);;Tutti i file (*.*)",
             )
-            file_temp.write(contenuto)
-            file_temp.close()
+            if path:
+                self.file_corrente[0] = path
+            else:
+                return
 
-            webbrowser.open("file://" + os.path.abspath(file_temp.name))
-            aggiorna_stato("🌐 Anteprima HTML aperta nel browser")
+        try:
+            with open(self.file_corrente[0], "w", encoding="utf-8") as f:
+                f.write(self.text_area.toPlainText())
 
-    except Exception as e:
-        messagebox.showerror(
-            "Errore HTML", f"Impossibile aprire l'HTML:\n\n{e}"
-        )
+            estensione = os.path.splitext(self.file_corrente[0])[1].lower()
+            if estensione in [".html", ".htm"]:
+                self.aggiorna_stato("🌐 HTML salvato correttamente")
+            elif estensione == ".md":
+                self.aggiorna_stato("📝 Markdown salvato correttamente")
+            else:
+                self.aggiorna_stato("💾 Salvataggio completato")
+        except Exception as e:
+            QMessageBox.critical(
+                self, "Errore salvataggio", f"Impossibile salvare il file:\n\n{e}"
+            )
 
+    def apri_html_nel_browser(self):
+        contenuto = self.text_area.toPlainText()
+        if not contenuto.strip():
+            self.aggiorna_stato("⚠️ Il documento è vuoto!")
+            return
 
-# ============================================================
-# --- USCITA ---
-# ============================================================
+        try:
+            estensione = os.path.splitext(self.file_corrente[0])[1].lower()
+            if estensione in [".html", ".htm"]:
+                with open(self.file_corrente[0], "w", encoding="utf-8") as f:
+                    f.write(contenuto)
+                webbrowser.open("file://" + os.path.abspath(self.file_corrente[0]))
+                self.aggiorna_stato("🌐 HTML aperto nel browser")
+            else:
+                file_temp = tempfile.NamedTemporaryFile(
+                    mode="w", suffix=".html", delete=False, encoding="utf-8"
+                )
+                file_temp.write(contenuto)
+                file_temp.close()
+                webbrowser.open("file://" + os.path.abspath(file_temp.name))
+                self.aggiorna_stato("🌐 Anteprima HTML aperta nel browser")
+        except Exception as e:
+            QMessageBox.critical(
+                self, "Errore HTML", f"Impossibile aprire l'HTML:\n\n{e}"
+            )
 
+    def toggle_autosave(self, checked):
+        self.auto_save_attivo = checked
+        stato_str = "attivato" if checked else "disattivato"
+        self.aggiorna_stato(f"🔄 Salvataggio automatico {stato_str}")
 
-def conferma_uscita(event=None):
-    if text_area.get(1.0, "end-1c").strip():
-        risposta = messagebox.askyesnocancel(
-            "Esci", "Vuoi salvare prima di uscire?"
-        )
-        if risposta is True:
-            salva_file()
-            finestra.destroy()
-        elif risposta is False:
-            finestra.destroy()
-    else:
-        finestra.destroy()
+    def closeEvent(self, event):
+        if self.text_area.toPlainText().strip():
+            risposta = QMessageBox.question(
+                self,
+                "Esci",
+                "Vuoi salvare prima di uscire?",
+                QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
+            )
+            if risposta == QMessageBox.Yes:
+                self.salva_file()
+                event.accept()
+            elif risposta == QMessageBox.No:
+                event.accept()
+            else:
+                event.ignore()
+        else:
+            event.accept()
 
-    return "break"
+    # ========================================================
+    # --- ZOOM E FORMATTAZIONE ---
+    # ========================================================
 
+    def zoom_in(self):
+        if self.font_size < 40:
+            self.font_size += 2
+            self.aggiorna_font_totale()
 
-# ============================================================
-# --- FUNZIONI FORMATO E ZOOM ---
-# ============================================================
+    def zoom_out(self):
+        if self.font_size > 6:
+            self.font_size -= 2
+            self.aggiorna_font_totale()
 
+    def reset_zoom(self):
+        self.font_size = 12
+        self.aggiorna_font_totale()
 
-def zoom_in(event=None):
-    font_size[0] += 2
-    aggiorna_font_totale()
-    return "break"
+    def aggiorna_font_totale(self):
+        font = self.text_area.font()
+        font.setPointSize(self.font_size)
+        self.text_area.setFont(font)
 
-
-def zoom_out(event=None):
-    if font_size[0] > 6:
-        font_size[0] -= 2
-        aggiorna_font_totale()
-    return "break"
-
-
-def reset_zoom(event=None):
-    font_size[0] = 12
-    aggiorna_font_totale()
-    return "break"
-
-
-def aggiorna_font_totale():
-    current_font = text_area.cget("font").split()
-    family = current_font[0] if current_font else "Arial"
-    text_area.config(font=(family, font_size[0]))
-
-
-def applica_stile_testo(tipo):
-    try:
-        start = text_area.index("sel.first")
-        end = text_area.index("sel.last")
-
-        current_font = text_area.cget("font").split()
-        family = current_font[0] if current_font else "Arial"
-        size = font_size[0]
-
-        tag_names = text_area.tag_names(start)
-
+    def applica_stile_testo(self, tipo):
+        fmt = self.text_area.currentCharFormat()
         if tipo == "bold":
-            if "bold_tag" in tag_names:
-                text_area.tag_remove("bold_tag", start, end)
-            else:
-                text_area.tag_add("bold_tag", start, end)
-                text_area.tag_config(
-                    "bold_tag", font=(family, size, "bold")
-                )
+            fmt.setFontWeight(
+                QFont.Normal
+                if fmt.fontWeight() == QFont.Bold
+                else QFont.Bold
+            )
         elif tipo == "italic":
-            if "italic_tag" in tag_names:
-                text_area.tag_remove("italic_tag", start, end)
-            else:
-                text_area.tag_add("italic_tag", start, end)
-                text_area.tag_config(
-                    "italic_tag", font=(family, size, "italic")
-                )
+            fmt.setFontItalic(not fmt.fontItalic())
         elif tipo == "underline":
-            if "underline_tag" in tag_names:
-                text_area.tag_remove("underline_tag", start, end)
-            else:
-                text_area.tag_add("underline_tag", start, end)
-                text_area.tag_config("underline_tag", underline=True)
+            fmt.setFontUnderline(not fmt.fontUnderline())
+        self.text_area.setCurrentCharFormat(fmt)
+        self.aggiorna_stato("✨ Formattazione applicata")
 
-        aggiorna_stato("✨ Formattazione applicata")
-    except Exception:
-        aggiorna_stato("⚠️ Seleziona prima del testo!")
+    def testo_maiuscolo(self):
+        cursor = self.text_area.textCursor()
+        if cursor.hasSelection():
+            txt = cursor.selectedText().upper()
+            cursor.insertText(txt)
+            self.aggiorna_conteggio()
+        else:
+            self.aggiorna_stato("⚠️ Seleziona testo!")
 
+    def testo_minuscolo(self):
+        cursor = self.text_area.textCursor()
+        if cursor.hasSelection():
+            txt = cursor.selectedText().lower()
+            cursor.insertText(txt)
+            self.aggiorna_conteggio()
+        else:
+            self.aggiorna_stato("⚠️ Seleziona testo!")
 
-def testo_maiuscolo():
-    try:
-        start = text_area.index("sel.first")
-        end = text_area.index("sel.last")
-        txt = text_area.get(start, end).upper()
-        text_area.delete(start, end)
-        text_area.insert(start, txt)
-        aggiorna_conteggio()
-    except Exception:
-        aggiorna_stato("⚠️ Seleziona testo!")
+    # ========================================================
+    # --- SUPPORTO E GUIDA ---
+    # ========================================================
 
+    def mostra_guida(self):
+        guida_testo = (
+            "Comandi Rapidi di Blocchino:\n"
+            "---------------------------\n"
+            "• Ctrl+N : Nuovo Documento\n"
+            "• Ctrl+O : Apri File esistente\n"
+            "• Ctrl+S : Salva Manuale\n"
+            "• Ctrl+B : Grassetto <b>\n"
+            "• Ctrl+I : Corsivo <i>\n"
+            "• Ctrl+U : Sottolineato <u>\n"
+            "• F4 o Ctrl+F : Trova e Sostituisci 🔍\n"
+            "• Ctrl+Plus/Minus : Regola lo Zoom\n\n"
+            "SUPPORTO FILE:\n"
+            "Blocchino supporta file TXT, HTML, HTM e MD (Markdown).\n"
+            "Puoi inoltre visualizzare i file HTML direttamente nel browser.\n\n"
+            "SALVATAGGIO AUTOMATICO:\n"
+            "Attiva 'Salvataggio automatico' nel menu File.\n"
+            "Salva ogni 30 secondi nella tua cartella DOCUMENTI.\n"
+            f"Percorso attuale: {self.cartella_safe[0]}\n\n"
+            "Puoi cambiare il percorso in Modifica -> Impostazioni ⚙️!"
+        )
+        QMessageBox.information(self, "Guida all'uso", guida_testo)
 
-def testo_minuscolo():
-    try:
-        start = text_area.index("sel.first")
-        end = text_area.index("sel.last")
-        txt = text_area.get(start, end).lower()
-        text_area.delete(start, end)
-        text_area.insert(start, txt)
-        aggiorna_conteggio()
-    except Exception:
-        aggiorna_stato("⚠️ Seleziona testo!")
+    def vai_al_sito(self):
+        webbrowser.open(
+            "https://saffdds.github.io/bellum_iustum/aiuto_blocchino.html"
+        )
 
+    def informazioni_software(self):
+        QMessageBox.information(
+            self,
+            "Informazioni",
+            "Blocchino v4.0.0 a1\n"
+            "Autore: Saffdds\n"
+            "Stato:  Alpha\n"
+            "Supporto: TXT + HTML + Markdown",
+        )
 
-# ============================================================
-# --- SUPPORTO E GUIDA ---
-# ============================================================
+    def apri_impostazioni_dialog(self):
+        dialog = ImpostazioniDialog(self)
+        dialog.exec()
 
+    def apri_trova_dialog(self):
+        self.dialog_trova = TrovaSostituisciDialog(self)
+        self.dialog_trova.show()
 
-def mostra_guida():
-    guida_testo = (
-        "Comandi Rapidi di Blocchino:\n"
-        "---------------------------\n"
-        "• Ctrl+N : Nuovo Documento\n"
-        "• Ctrl+O : Apri File esistente\n"
-        "• Ctrl+S : Salva Manuale\n"
-        "• Ctrl+B : Grassetto <b>\n"
-        "• Ctrl+I : Corsivo <i>\n"
-        "• Ctrl+U : Sottolineato <u>\n"
-        "• F4 o Ctrl+F : Trova e Sostituisci 🔍\n"
-        "• Ctrl+Plus/Minus : Regola lo Zoom\n\n"
-        "SUPPORTO FILE:\n"
-        "Blocchino supporta file TXT, HTML, HTM e MD (Markdown).\n"
-        "Puoi inoltre visualizzare i file HTML direttamente nel browser.\n\n"
-        "SALVATAGGIO AUTOMATICO:\n"
-        "Attiva 'Salvataggio automatico' nel menu File.\n"
-        "Salva ogni 30 secondi nella tua cartella DOCUMENTI.\n"
-        f"Percorso attuale: {cartella_safe[0]}\n\n"
-        "Puoi cambiare il percorso in Modifica -> Impostazioni ⚙️!"
-    )
-    messagebox.showinfo("Guida all'uso", guida_testo)
+    def imposta_tema(self, chiaro=True):
+        if chiaro:
+            self.text_area.setStyleSheet(
+                "background-color: white; color: black;"
+            )
+        else:
+            self.text_area.setStyleSheet(
+                "background-color: #2c2c2c; color: white;"
+            )
 
+    # ========================================================
+    # --- COSTRUZIONE MENU ---
+    # ========================================================
 
-def vai_al_sito():
-    webbrowser.open(
-        "https://saffdds.github.io/bellum_iustum/aiuto_blocchino.html"
-    )
+    def crea_menu(self):
+        menu_bar = self.menuBar()
 
+        # Menu File
+        file_menu = menu_bar.addMenu("File")
 
-def informazioni_software():
-    messagebox.showinfo(
-        "Informazioni",
-        "Blocchino v3.0.0\n"
-        "Autore: Saffdds\n"
-        "Stato:  Stabile\n"
-        "Supporto: TXT + HTML + Markdown",
-    )
+        act_nuovo = QAction("Nuovo (Ctrl+N)", self)
+        act_nuovo.setShortcut(QKeySequence("Ctrl+N"))
+        act_nuovo.triggered.connect(self.nuovo_file)
+        file_menu.addAction(act_nuovo)
 
+        act_apri = QAction("Apri (Ctrl+O)", self)
+        act_apri.setShortcut(QKeySequence("Ctrl+O"))
+        act_apri.triggered.connect(self.apri_file)
+        file_menu.addAction(act_apri)
 
-def aggiorna_conteggio(event=None):
-    contenuto = text_area.get(1.0, "end-1c")
-    numero_caratteri = len(contenuto)
-    label_caratteri.config(text=f"Caratteri: {numero_caratteri}")
+        act_salva = QAction("Salva (Ctrl+S)", self)
+        act_salva.setShortcut(QKeySequence("Ctrl+S"))
+        act_salva.triggered.connect(self.salva_file)
+        file_menu.addAction(act_salva)
 
+        file_menu.addSeparator()
 
-# ============================================================
-# --- INTERFACCIA ---
-# ============================================================
+        act_html = QAction("Apri HTML nel browser 🌐", self)
+        act_html.triggered.connect(self.apri_html_nel_browser)
+        file_menu.addAction(act_html)
 
-finestra = tk.Tk()
-finestra.title("Blocchino")
-finestra.geometry("700x600")
+        file_menu.addSeparator()
 
-auto_save_attivo = tk.BooleanVar(value=False)
+        act_autosave = QAction("Salvataggio automatico", self)
+        act_autosave.setCheckable(True)
+        act_autosave.triggered.connect(self.toggle_autosave)
+        file_menu.addAction(act_autosave)
 
-text_area = tk.Text(
-    finestra, wrap="word", font=("Arial", font_size[0]), undo=True
-)
-text_area.pack(expand=True, fill="both")
+        file_menu.addSeparator()
 
+        act_esci = QAction("Esci (Esc)", self)
+        act_esci.setShortcut(QKeySequence("Escape"))
+        act_esci.triggered.connect(self.close)
+        file_menu.addAction(act_esci)
 
-# ============================================================
-# --- BARRA DI STATO ---
-# ============================================================
+        # Menu Modifica
+        edit_menu = menu_bar.addMenu("Modifica")
 
-frame_stato = tk.Frame(finestra, bd=1, relief=tk.SUNKEN)
-frame_stato.pack(side=tk.BOTTOM, fill=tk.X)
+        act_taglia = QAction("Taglia (Ctrl+X)", self)
+        act_taglia.setShortcut(QKeySequence("Ctrl+X"))
+        act_taglia.triggered.connect(self.text_area.cut)
+        edit_menu.addAction(act_taglia)
 
-label_stato = tk.Label(frame_stato, text="Pronto", anchor=tk.W)
-label_stato.pack(side=tk.LEFT, fill=tk.X)
+        act_copia = QAction("Copia (Ctrl+C)", self)
+        act_copia.setShortcut(QKeySequence("Ctrl+C"))
+        act_copia.triggered.connect(self.text_area.copy)
+        edit_menu.addAction(act_copia)
 
-label_caratteri = tk.Label(frame_stato, text="Caratteri: 0", anchor=tk.E, padx=10)
-label_caratteri.pack(side=tk.RIGHT)
+        act_incolla = QAction("Incolla (Ctrl+V)", self)
+        act_incolla.setShortcut(QKeySequence("Ctrl+V"))
+        act_incolla.triggered.connect(self.text_area.paste)
+        edit_menu.addAction(act_incolla)
 
+        edit_menu.addSeparator()
 
-# ============================================================
-# --- MENU ---
-# ============================================================
+        act_trova = QAction("Trova e Sostituisci (F4)", self)
+        act_trova.setShortcut(QKeySequence("F4"))
+        act_trova.triggered.connect(self.apri_trova_dialog)
+        edit_menu.addAction(act_trova)
 
-menu_bar = tk.Menu(finestra)
+        act_trova_c = QAction("Trova (Ctrl+F)", self)
+        act_trova_c.setShortcut(QKeySequence("Ctrl+F"))
+        act_trova_c.triggered.connect(self.apri_trova_dialog)
+        edit_menu.addAction(act_trova_c)
 
-# Menu File
-file_menu = tk.Menu(menu_bar, tearoff=0)
-file_menu.add_command(label="Nuovo (Ctrl+N)", command=nuovo_file)
-file_menu.add_command(label="Apri (Ctrl+O)", command=apri_file)
-file_menu.add_command(label="Salva (Ctrl+S)", command=salva_file)
-file_menu.add_separator()
-file_menu.add_command(
-    label="Apri HTML nel browser 🌐", command=apri_html_nel_browser
-)
-file_menu.add_separator()
-file_menu.add_checkbutton(
-    label="Salvataggio automatico", variable=auto_save_attivo
-)
-file_menu.add_separator()
-file_menu.add_command(label="Esci (Esc)", command=conferma_uscita)
-menu_bar.add_cascade(label="File", menu=file_menu)
+        edit_menu.addSeparator()
 
-# Menu Modifica
-edit_menu = tk.Menu(menu_bar, tearoff=0)
-edit_menu.add_command(
-    label="Taglia (Ctrl+X)",
-    command=lambda: text_area.event_generate("<<Cut>>"),
-)
-edit_menu.add_command(
-    label="Copia (Ctrl+C)",
-    command=lambda: text_area.event_generate("<<Copy>>"),
-)
-edit_menu.add_command(
-    label="Incolla (Ctrl+V)",
-    command=lambda: text_area.event_generate("<<Paste>>"),
-)
-edit_menu.add_separator()
-edit_menu.add_command(
-    label="Trova e Sostituisci (F4)", command=apri_trova_sostituisci
-)
-edit_menu.add_separator()
-edit_menu.add_command(
-    label="Annulla (Ctrl+Z)", command=lambda: text_area.edit_undo()
-)
-edit_menu.add_command(
-    label="Ripristina (Ctrl+Y)", command=lambda: text_area.edit_redo()
-)
-edit_menu.add_separator()
-edit_menu.add_command(label="Impostazioni ⚙️", command=apri_impostazioni)
-menu_bar.add_cascade(label="Modifica", menu=edit_menu)
+        act_annulla = QAction("Annulla (Ctrl+Z)", self)
+        act_annulla.setShortcut(QKeySequence("Ctrl+Z"))
+        act_annulla.triggered.connect(self.text_area.undo)
+        edit_menu.addAction(act_annulla)
 
-# Menu Formato
-format_menu = tk.Menu(menu_bar, tearoff=0)
-format_menu.add_command(
-    label="Grassetto (Ctrl+B)",
-    command=lambda: applica_stile_testo("bold"),
-)
-format_menu.add_command(
-    label="Corsivo (Ctrl+I)",
-    command=lambda: applica_stile_testo("italic"),
-)
-format_menu.add_command(
-    label="Sottolineato (Ctrl+U)",
-    command=lambda: applica_stile_testo("underline"),
-)
-format_menu.add_separator()
-format_menu.add_command(label="MAIUSCOLO", command=testo_maiuscolo)
-format_menu.add_command(label="minuscolo", command=testo_minuscolo)
-menu_bar.add_cascade(label="Formato", menu=format_menu)
+        act_ripida = QAction("Ripristina (Ctrl+Y)", self)
+        act_ripida.setShortcut(QKeySequence("Ctrl+Y"))
+        act_ripida.triggered.connect(self.text_area.redo)
+        edit_menu.addAction(act_ripida)
 
-# Menu Visualizza
-view_menu = tk.Menu(menu_bar, tearoff=0)
-view_menu.add_command(
-    label="Tema Chiaro",
-    command=lambda: text_area.config(
-        bg="white", fg="black", insertbackground="black"
-    ),
-)
-view_menu.add_command(
-    label="Tema Scuro",
-    command=lambda: text_area.config(
-        bg="#2c2c2c", fg="white", insertbackground="white"
-    ),
-)
-view_menu.add_separator()
-view_menu.add_command(label="Zoom +", command=zoom_in)
-view_menu.add_command(label="Zoom -", command=zoom_out)
-view_menu.add_command(label="Zoom Reset", command=reset_zoom)
-menu_bar.add_cascade(label="Visualizza", menu=view_menu)
+        edit_menu.addSeparator()
 
-# Menu Aiuto
-help_menu = tk.Menu(menu_bar, tearoff=0)
-help_menu.add_command(label="Guida all'uso", command=mostra_guida)
-help_menu.add_command(label="Sito di Supporto", command=vai_al_sito)
-help_menu.add_separator()
-help_menu.add_command(
-    label="Informazioni su blocchino", command=informazioni_software
-)
-menu_bar.add_cascade(label="Aiuto", menu=help_menu)
+        act_impostazioni = QAction("Impostazioni ⚙️", self)
+        act_impostazioni.triggered.connect(self.apri_impostazioni_dialog)
+        edit_menu.addAction(act_impostazioni)
 
-finestra.config(menu=menu_bar)
-finestra.protocol("WM_DELETE_WINDOW", conferma_uscita)
+        # Menu Formato
+        format_menu = menu_bar.addMenu("Formato")
 
-# ============================================================
-# --- BINDING SCORCIATOIE ---
-# ============================================================
+        act_bold = QAction("Grassetto (Ctrl+B)", self)
+        act_bold.setShortcut(QKeySequence("Ctrl+B"))
+        act_bold.triggered.connect(lambda: self.applica_stile_testo("bold"))
+        format_menu.addAction(act_bold)
 
-bindings = [
-    ("<Control-n>", nuovo_file),
-    ("<Control-N>", nuovo_file),
-    ("<Control-o>", apri_file),
-    ("<Control-O>", apri_file),
-    ("<Control-s>", salva_file),
-    ("<Control-S>", salva_file),
-    ("<Control-b>", lambda e: applica_stile_testo("bold")),
-    ("<Control-B>", lambda e: applica_stile_testo("bold")),
-    ("<Control-i>", lambda e: applica_stile_testo("italic")),
-    ("<Control-I>", lambda e: applica_stile_testo("italic")),
-    ("<Control-u>", lambda e: applica_stile_testo("underline")),
-    ("<Control-U>", lambda e: applica_stile_testo("underline")),
-    ("<Escape>", conferma_uscita),
-    ("<F4>", apri_trova_sostituisci),
-    ("<Control-f>", apri_trova_sostituisci),
-    ("<Control-F>", apri_trova_sostituisci),
-    ("<Control-plus>", zoom_in),
-    ("<Control-equal>", zoom_in),
-    ("<Control-minus>", zoom_out),
-    ("<Control-0>", reset_zoom),
-    ("<Control-z>", lambda e: text_area.edit_undo()),
-    ("<Control-Z>", lambda e: text_area.edit_undo()),
-    ("<Control-y>", lambda e: text_area.edit_redo()),
-    ("<Control-Y>", lambda e: text_area.edit_redo()),
-    ("<Control-X>", lambda e: text_area.event_generate("<<Cut>>")),
-    ("<Control-C>", lambda e: text_area.event_generate("<<Copy>>")),
-    ("<Control-V>", lambda e: text_area.event_generate("<<Paste>>")),
-]
+        act_italic = QAction("Corsivo (Ctrl+I)", self)
+        act_italic.setShortcut(QKeySequence("Ctrl+I"))
+        act_italic.triggered.connect(lambda: self.applica_stile_testo("italic"))
+        format_menu.addAction(act_italic)
 
-for key, func in bindings:
-    finestra.bind(key, func)
+        act_underline = QAction("Sottolineato (Ctrl+U)", self)
+        act_underline.setShortcut(QKeySequence("Ctrl+U"))
+        act_underline.triggered.connect(
+            lambda: self.applica_stile_testo("underline")
+        )
+        format_menu.addAction(act_underline)
 
-text_area.bind("<KeyRelease>", aggiorna_conteggio)
+        format_menu.addSeparator()
+
+        act_maiusc = QAction("MAIUSCOLO", self)
+        act_maiusc.triggered.connect(self.testo_maiuscolo)
+        format_menu.addAction(act_maiusc)
+
+        act_minusc = QAction("minuscolo", self)
+        act_minusc.triggered.connect(self.testo_minuscolo)
+        format_menu.addAction(act_minusc)
+
+        # Menu Visualizza
+        view_menu = menu_bar.addMenu("Visualizza")
+
+        act_chiaro = QAction("Tema Chiaro", self)
+        act_chiaro.triggered.connect(lambda: self.imposta_tema(True))
+        view_menu.addAction(act_chiaro)
+
+        act_scuro = QAction("Tema Scuro", self)
+        act_scuro.triggered.connect(lambda: self.imposta_tema(False))
+        view_menu.addAction(act_scuro)
+
+        view_menu.addSeparator()
+
+        act_zoomin = QAction("Zoom +", self)
+        act_zoomin.setShortcut(QKeySequence("Ctrl+="))
+        act_zoomin.triggered.connect(self.zoom_in)
+        view_menu.addAction(act_zoomin)
+
+        act_zoomout = QAction("Zoom -", self)
+        act_zoomout.setShortcut(QKeySequence("Ctrl+-"))
+        act_zoomout.triggered.connect(self.zoom_out)
+        view_menu.addAction(act_zoomout)
+
+        act_zoomreset = QAction("Zoom Reset", self)
+        act_zoomreset.setShortcut(QKeySequence("Ctrl+0"))
+        act_zoomreset.triggered.connect(self.reset_zoom)
+        view_menu.addAction(act_zoomreset)
+
+        # Menu Aiuto
+        help_menu = menu_bar.addMenu("Aiuto")
+
+        act_guida = QAction("Guida all'uso", self)
+        act_guida.triggered.connect(self.mostra_guida)
+        help_menu.addAction(act_guida)
+
+        act_sito = QAction("Sito di Supporto", self)
+        act_sito.triggered.connect(self.vai_al_sito)
+        help_menu.addAction(act_sito)
+
+        help_menu.addSeparator()
+
+        act_info = QAction("Informazioni su blocchino", self)
+        act_info.triggered.connect(self.informazioni_software)
+        help_menu.addAction(act_info)
+
 
 # ============================================================
-# --- AVVIO ---
+# --- AVVIO APPLICAZIONE ---
 # ============================================================
 
-finestra.after(30000, auto_save_sentinel)
-aggiorna_conteggio()
-finestra.mainloop()
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")  # Rende l'aspetto moderno e pulito su tutti i OS
+    editor = Blocchino()
+    editor.show()
+    sys.exit(app.exec())
