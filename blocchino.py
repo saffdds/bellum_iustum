@@ -4,7 +4,7 @@ import tempfile
 import webbrowser
 
 from PySide6.QtCore import QDateTime, QRegularExpression, Qt, QTimer
-from PySide6.QtGui import QAction, QFont, QKeySequence, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QAction, QFont, QIcon, QKeySequence, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
-     QTextEdit,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -45,29 +45,39 @@ class ImpostazioniDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Impostazioni")
-        self.setFixedSize(400, 250)
+        self.setWindowTitle("Impostazioni ⚙️")
+        self.setFixedSize(420, 260)
         self.setModal(True)
+        
+        # Imposta l'icona anche nella finestra delle impostazioni se presente
+        if os.path.exists("BlocchinoIcona.ico"):
+            self.setWindowIcon(QIcon("BlocchinoIcona.ico"))
 
         layout = QVBoxLayout()
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(15)
 
         titolo = QLabel("Configurazione Blocchino")
-        titolo.setFont(QFont("Arial", 12, QFont.Bold))
+        titolo.setFont(QFont("Segoe UI", 13, QFont.Bold))
         titolo.setAlignment(Qt.AlignCenter)
         layout.addWidget(titolo)
 
         self.lbl_percorso = QLabel(
-            f"Attuale: {parent.cartella_safe[0]}", self
+            f"<b>Percorso attuale:</b><br>{parent.cartella_safe[0]}", self
         )
         self.lbl_percorso.setWordWrap(True)
-        self.lbl_percorso.setStyleSheet("color: blue;")
+        self.lbl_percorso.setStyleSheet(
+            "color: #0066cc; background-color: #f0f4f8; padding: 10px; border-radius: 6px;"
+        )
         layout.addWidget(self.lbl_percorso)
 
-        btn_cambia = QPushButton("Cambia Cartella", self)
+        btn_cambia = QPushButton("📁 Cambia Cartella", self)
+        btn_cambia.setCursor(Qt.PointingHandCursor)
         btn_cambia.clicked.connect(lambda: self.cambia_percorso(parent))
         layout.addWidget(btn_cambia)
 
         btn_chiudi = QPushButton("Chiudi", self)
+        btn_chiudi.setCursor(Qt.PointingHandCursor)
         btn_chiudi.clicked.connect(self.accept)
         layout.addWidget(btn_chiudi)
 
@@ -82,8 +92,10 @@ class ImpostazioniDialog(QDialog):
             parent.file_corrente[0] = os.path.join(
                 parent.cartella_safe[0], "Blocchino_AutoSave.txt"
             )
-            self.lbl_percorso.setText(f"Attuale: {parent.cartella_safe[0]}")
-            parent.aggiorna_stato("📍 Percorso aggiornato!")
+            self.lbl_percorso.setText(
+                f"<b>Percorso attuale:</b><br>{parent.cartella_safe[0]}"
+            )
+            parent.aggiorna_stato("📍 Percorso aggiornato con successo!")
 
 
 # ============================================================
@@ -98,23 +110,35 @@ class TrovaSostituisciDialog(QDialog):
         self.text_area = editor_parent.text_area
         self.parent_window = editor_parent
 
-        self.setWindowTitle("Trova e Sostituisci")
-        self.setFixedSize(420, 180)
+        self.setWindowTitle("Trova e Sostituisci 🔍")
+        self.setFixedSize(440, 200)
+
+        # Imposta l'icona anche nel dialogo Trova/Sostituisci se presente
+        if os.path.exists("BlocchinoIcona.ico"):
+            self.setWindowIcon(QIcon("BlocchinoIcona.ico"))
 
         layout = QVBoxLayout()
+        layout.setContentsMargins(15, 15, 15, 15)
+        layout.setSpacing(12)
+
         grid = QVBoxLayout()
+        grid.setSpacing(8)
 
         # Layout orizzontale per Trova
         row1 = QHBoxLayout()
-        row1.addWidget(QLabel("Trova:"))
+        lbl_trova = QLabel("Trova:")
+        lbl_trova.setFixedWidth(100)
         self.entry_trova = QLineEdit()
+        row1.addWidget(lbl_trova)
         row1.addWidget(self.entry_trova)
         grid.addLayout(row1)
 
         # Layout orizzontale per Sostituisci
         row2 = QHBoxLayout()
-        row2.addWidget(QLabel("Sostituisci con:"))
+        lbl_sost = QLabel("Sostituisci con:")
+        lbl_sost.setFixedWidth(100)
         self.entry_sostituisci = QLineEdit()
+        row2.addWidget(lbl_sost)
         row2.addWidget(self.entry_sostituisci)
         grid.addLayout(row2)
 
@@ -122,11 +146,16 @@ class TrovaSostituisciDialog(QDialog):
 
         # Pulsanti
         frame_btn = QHBoxLayout()
-        btn_trova = QPushButton("Trova")
+        btn_trova = QPushButton("🔍 Trova")
+        btn_trova.setCursor(Qt.PointingHandCursor)
         btn_trova.clicked.connect(self.esegui_trova)
-        btn_sostituisci = QPushButton("Sostituisci")
+        
+        btn_sostituisci = QPushButton("🔄 Sostituisci")
+        btn_sostituisci.setCursor(Qt.PointingHandCursor)
         btn_sostituisci.clicked.connect(self.esegui_sostituisci)
-        btn_sostituisci_tutto = QPushButton("Sostituisci Tutto")
+        
+        btn_sostituisci_tutto = QPushButton("⚡ Tutti")
+        btn_sostituisci_tutto.setCursor(Qt.PointingHandCursor)
         btn_sostituisci_tutto.clicked.connect(self.esegui_sostituisci_tutto)
 
         frame_btn.addWidget(btn_trova)
@@ -184,7 +213,6 @@ class TrovaSostituisciDialog(QDialog):
             self.parent_window.aggiorna_stato("✅ Sostituzione eseguita")
             self.esegui_trova()
         else:
-            # Trova la prima occorrenza e selezionala
             search_cursor = self.text_area.document().find(parola, 0)
             if not search_cursor.isNull():
                 self.text_area.setTextCursor(search_cursor)
@@ -229,7 +257,13 @@ class Blocchino(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Blocchino")
-        self.resize(700, 600)
+        self.resize(750, 620)
+
+        # --- AGGIUNTA ICONA APPLICAZIONE ---
+        icona_path = "BlocchinoIcona.ico"
+        if os.path.exists(icona_path):
+            self.setWindowIcon(QIcon(icona_path))
+        # ------------------------------------
 
         self.font_size = 12
         self.cartella_safe = [ottieni_percorso_iniziale()]
@@ -237,15 +271,15 @@ class Blocchino(QMainWindow):
             os.path.join(self.cartella_safe[0], "Blocchino_AutoSave.txt")
         ]
 
-        # Area di testo principale
+        # Area di testo principale con font moderno
         self.text_area = QTextEdit(self)
-        self.text_area.setFont(QFont("Arial", self.font_size))
+        self.text_area.setFont(QFont("Segoe UI", self.font_size))
         self.setCentralWidget(self.text_area)
 
-        # Barra di stato
+        # Barra di stato rifinita
         self.status_bar = self.statusBar()
-        self.label_stato = QLabel("Pronto")
-        self.label_caratteri = QLabel("Caratteri: 0")
+        self.label_stato = QLabel(" Pronto")
+        self.label_caratteri = QLabel("Caratteri: 0 ")
         self.status_bar.addWidget(self.label_stato, 1)
         self.status_bar.addPermanentWidget(self.label_caratteri)
 
@@ -258,16 +292,19 @@ class Blocchino(QMainWindow):
 
         self.crea_menu()
         self.text_area.textChanged.connect(self.aggiorna_conteggio)
+        
+        # Tema chiaro di default gradevole
+        self.imposta_tema(True)
 
     def aggiorna_stato(self, messaggio):
-        self.label_stato.setText(messaggio)
+        self.label_stato.setText(f" {messaggio}")
         QTimer.singleShot(
-            5000, lambda: self.label_stato.setText("Pronto")
+            5000, lambda: self.label_stato.setText(" Pronto")
         )
 
     def aggiorna_conteggio(self):
         contenuto = self.text_area.toPlainText()
-        self.label_caratteri.setText(f"Caratteri: {len(contenuto)}")
+        self.label_caratteri.setText(f"Caratteri: {len(contenuto)} ")
 
     def auto_save_sentinel(self):
         if self.auto_save_attivo and self.file_corrente[0]:
@@ -509,7 +546,7 @@ class Blocchino(QMainWindow):
         QMessageBox.information(
             self,
             "Informazioni",
-            "Blocchino v4.0.0 a1\n"
+            "Blocchino v4.0.0 a2\n"
             "Autore: Saffdds\n"
             "Stato:  Alpha\n"
             "Supporto: TXT + HTML + Markdown",
@@ -525,13 +562,31 @@ class Blocchino(QMainWindow):
 
     def imposta_tema(self, chiaro=True):
         if chiaro:
+            # Tema chiaro pulito e moderno (stile carta/foglio)
             self.text_area.setStyleSheet(
-                "background-color: white; color: black;"
+                """
+                QTextEdit {
+                    background-color: #fbfbfb;
+                    color: #222222;
+                    border: none;
+                    padding: 10px;
+                }
+                """
             )
+            self.aggiorna_stato("☀️ Tema Chiaro applicato")
         else:
+            # Tema scuro confortevole (stile IDE moderno)
             self.text_area.setStyleSheet(
-                "background-color: #2c2c2c; color: white;"
+                """
+                QTextEdit {
+                    background-color: #1e1e1e;
+                    color: #d4d4d4;
+                    border: none;
+                    padding: 10px;
+                }
+                """
             )
+            self.aggiorna_stato("🌙 Tema Scuro applicato")
 
     # ========================================================
     # --- COSTRUZIONE MENU ---
@@ -541,105 +596,105 @@ class Blocchino(QMainWindow):
         menu_bar = self.menuBar()
 
         # Menu File
-        file_menu = menu_bar.addMenu("File")
+        file_menu = menu_bar.addMenu("📁 File")
 
-        act_nuovo = QAction("Nuovo (Ctrl+N)", self)
+        act_nuovo = QAction("📄 Nuovo", self)
         act_nuovo.setShortcut(QKeySequence("Ctrl+N"))
         act_nuovo.triggered.connect(self.nuovo_file)
         file_menu.addAction(act_nuovo)
 
-        act_apri = QAction("Apri (Ctrl+O)", self)
+        act_apri = QAction("📂 Apri...", self)
         act_apri.setShortcut(QKeySequence("Ctrl+O"))
         act_apri.triggered.connect(self.apri_file)
         file_menu.addAction(act_apri)
 
-        act_salva = QAction("Salva (Ctrl+S)", self)
+        act_salva = QAction("💾 Salva", self)
         act_salva.setShortcut(QKeySequence("Ctrl+S"))
         act_salva.triggered.connect(self.salva_file)
         file_menu.addAction(act_salva)
 
         file_menu.addSeparator()
 
-        act_html = QAction("Apri HTML nel browser 🌐", self)
+        act_html = QAction("🌐 Apri HTML nel browser", self)
         act_html.triggered.connect(self.apri_html_nel_browser)
         file_menu.addAction(act_html)
 
         file_menu.addSeparator()
 
-        act_autosave = QAction("Salvataggio automatico", self)
+        act_autosave = QAction("🔄 Salvataggio automatico", self)
         act_autosave.setCheckable(True)
         act_autosave.triggered.connect(self.toggle_autosave)
         file_menu.addAction(act_autosave)
 
         file_menu.addSeparator()
 
-        act_esci = QAction("Esci (Esc)", self)
+        act_esci = QAction("🚪 Esci", self)
         act_esci.setShortcut(QKeySequence("Escape"))
         act_esci.triggered.connect(self.close)
         file_menu.addAction(act_esci)
 
         # Menu Modifica
-        edit_menu = menu_bar.addMenu("Modifica")
+        edit_menu = menu_bar.addMenu("✏️ Modifica")
 
-        act_taglia = QAction("Taglia (Ctrl+X)", self)
+        act_taglia = QAction("✂️ Taglia", self)
         act_taglia.setShortcut(QKeySequence("Ctrl+X"))
         act_taglia.triggered.connect(self.text_area.cut)
         edit_menu.addAction(act_taglia)
 
-        act_copia = QAction("Copia (Ctrl+C)", self)
+        act_copia = QAction("📋 Copia", self)
         act_copia.setShortcut(QKeySequence("Ctrl+C"))
         act_copia.triggered.connect(self.text_area.copy)
         edit_menu.addAction(act_copia)
 
-        act_incolla = QAction("Incolla (Ctrl+V)", self)
+        act_incolla = QAction("📋 Incolla", self)
         act_incolla.setShortcut(QKeySequence("Ctrl+V"))
         act_incolla.triggered.connect(self.text_area.paste)
         edit_menu.addAction(act_incolla)
 
         edit_menu.addSeparator()
 
-        act_trova = QAction("Trova e Sostituisci (F4)", self)
+        act_trova = QAction("🔍 Trova e Sostituisci", self)
         act_trova.setShortcut(QKeySequence("F4"))
         act_trova.triggered.connect(self.apri_trova_dialog)
         edit_menu.addAction(act_trova)
 
-        act_trova_c = QAction("Trova (Ctrl+F)", self)
+        act_trova_c = QAction("🔎 Trova veloce", self)
         act_trova_c.setShortcut(QKeySequence("Ctrl+F"))
         act_trova_c.triggered.connect(self.apri_trova_dialog)
         edit_menu.addAction(act_trova_c)
 
         edit_menu.addSeparator()
 
-        act_annulla = QAction("Annulla (Ctrl+Z)", self)
+        act_annulla = QAction("↩️ Annulla", self)
         act_annulla.setShortcut(QKeySequence("Ctrl+Z"))
         act_annulla.triggered.connect(self.text_area.undo)
         edit_menu.addAction(act_annulla)
 
-        act_ripida = QAction("Ripristina (Ctrl+Y)", self)
+        act_ripida = QAction("🔄 Ripristina", self)
         act_ripida.setShortcut(QKeySequence("Ctrl+Y"))
         act_ripida.triggered.connect(self.text_area.redo)
         edit_menu.addAction(act_ripida)
 
         edit_menu.addSeparator()
 
-        act_impostazioni = QAction("Impostazioni ⚙️", self)
+        act_impostazioni = QAction("⚙️ Impostazioni", self)
         act_impostazioni.triggered.connect(self.apri_impostazioni_dialog)
         edit_menu.addAction(act_impostazioni)
 
         # Menu Formato
-        format_menu = menu_bar.addMenu("Formato")
+        format_menu = menu_bar.addMenu("🎨 Formato")
 
-        act_bold = QAction("Grassetto (Ctrl+B)", self)
+        act_bold = QAction("<b>B</b> Grassetto", self)
         act_bold.setShortcut(QKeySequence("Ctrl+B"))
         act_bold.triggered.connect(lambda: self.applica_stile_testo("bold"))
         format_menu.addAction(act_bold)
 
-        act_italic = QAction("Corsivo (Ctrl+I)", self)
+        act_italic = QAction("<i>I</i> Corsivo", self)
         act_italic.setShortcut(QKeySequence("Ctrl+I"))
         act_italic.triggered.connect(lambda: self.applica_stile_testo("italic"))
         format_menu.addAction(act_italic)
 
-        act_underline = QAction("Sottolineato (Ctrl+U)", self)
+        act_underline = QAction("<u>U</u> Sottolineato", self)
         act_underline.setShortcut(QKeySequence("Ctrl+U"))
         act_underline.triggered.connect(
             lambda: self.applica_stile_testo("underline")
@@ -648,56 +703,56 @@ class Blocchino(QMainWindow):
 
         format_menu.addSeparator()
 
-        act_maiusc = QAction("MAIUSCOLO", self)
+        act_maiusc = QAction("🔠 MAIUSCOLO", self)
         act_maiusc.triggered.connect(self.testo_maiuscolo)
         format_menu.addAction(act_maiusc)
 
-        act_minusc = QAction("minuscolo", self)
+        act_minusc = QAction("🔡 minuscolo", self)
         act_minusc.triggered.connect(self.testo_minuscolo)
         format_menu.addAction(act_minusc)
 
         # Menu Visualizza
-        view_menu = menu_bar.addMenu("Visualizza")
+        view_menu = menu_bar.addMenu("👁️ Visualizza")
 
-        act_chiaro = QAction("Tema Chiaro", self)
+        act_chiaro = QAction("☀️ Tema Chiaro", self)
         act_chiaro.triggered.connect(lambda: self.imposta_tema(True))
         view_menu.addAction(act_chiaro)
 
-        act_scuro = QAction("Tema Scuro", self)
+        act_scuro = QAction("🌙 Tema Scuro", self)
         act_scuro.triggered.connect(lambda: self.imposta_tema(False))
         view_menu.addAction(act_scuro)
 
         view_menu.addSeparator()
 
-        act_zoomin = QAction("Zoom +", self)
+        act_zoomin = QAction("➕ Zoom In", self)
         act_zoomin.setShortcut(QKeySequence("Ctrl+="))
         act_zoomin.triggered.connect(self.zoom_in)
         view_menu.addAction(act_zoomin)
 
-        act_zoomout = QAction("Zoom -", self)
+        act_zoomout = QAction("➖ Zoom Out", self)
         act_zoomout.setShortcut(QKeySequence("Ctrl+-"))
         act_zoomout.triggered.connect(self.zoom_out)
         view_menu.addAction(act_zoomout)
 
-        act_zoomreset = QAction("Zoom Reset", self)
+        act_zoomreset = QAction("🔄 Reset Zoom", self)
         act_zoomreset.setShortcut(QKeySequence("Ctrl+0"))
         act_zoomreset.triggered.connect(self.reset_zoom)
         view_menu.addAction(act_zoomreset)
 
         # Menu Aiuto
-        help_menu = menu_bar.addMenu("Aiuto")
+        help_menu = menu_bar.addMenu("❓ Aiuto")
 
-        act_guida = QAction("Guida all'uso", self)
+        act_guida = QAction("📖 Guida all'uso", self)
         act_guida.triggered.connect(self.mostra_guida)
         help_menu.addAction(act_guida)
 
-        act_sito = QAction("Sito di Supporto", self)
+        act_sito = QAction("🌐 Sito di Supporto", self)
         act_sito.triggered.connect(self.vai_al_sito)
         help_menu.addAction(act_sito)
 
         help_menu.addSeparator()
 
-        act_info = QAction("Informazioni su blocchino", self)
+        act_info = QAction("ℹ️ Informazioni", self)
         act_info.triggered.connect(self.informazioni_software)
         help_menu.addAction(act_info)
 
@@ -708,7 +763,12 @@ class Blocchino(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    app.setStyle("Fusion")  # Rende l'aspetto moderno e pulito su tutti i OS
+    app.setStyle("Fusion")
+    
+    # Imposta anche l'icona globale a livello di applicazione (utile per la barra delle applicazioni di Windows)
+    if os.path.exists("BlocchinoIcona.ico"):
+        app.setWindowIcon(QIcon("BlocchinoIcona.ico"))
+
     editor = Blocchino()
     editor.show()
     sys.exit(app.exec())
